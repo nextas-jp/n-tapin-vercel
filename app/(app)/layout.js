@@ -5,6 +5,7 @@ import { createClient as createAdminClient } from '@supabase/supabase-js';
 
 import { ViewTransition } from 'react';
 import { UserProvider } from "./user-context";
+import { WorkspaceProvider } from "./workspace-test/workspace-context"; //MEMO testing from `workspace-test` folder
 import BottomNav from "@/components/BottomNav";
 
 export default async function AppLayout({ children }) {
