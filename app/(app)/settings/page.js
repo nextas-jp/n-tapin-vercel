@@ -83,15 +83,6 @@ export default function Settings() {
                 <span className="relative block w-full">ログアウト<i className="chevron-icon !right-[5px]"></i></span>
               </button>
             </li>
-
-            <li className="settings-item border-t border-gray-100 pt-4">
-              <button
-                className="relative w-full text-left"
-                onClick={() => setWithdrawModalOpen(true)}
-              >
-                <span className="relative block w-full text-red-500 font-bold">退会する<i className="chevron-icon !right-[5px]"></i></span>
-              </button>
-            </li>
           </ul>
         </div>
       </section>
