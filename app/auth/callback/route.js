@@ -17,6 +17,19 @@ function extractHubDisplayName(userInfo) {
   return found ? found.trim() : null;
 }
 
+function extractHubAvatarUrl(userInfo) {
+  const candidates = [
+    userInfo?.picture,
+    userInfo?.avatar_url,
+    userInfo?.user_metadata?.avatar_url,
+    userInfo?.user_metadata?.picture,
+  ];
+  const found = candidates.find(
+    (value) => typeof value === 'string' && value.trim() !== ''
+  );
+  return found ? found.trim() : null;
+}
+
 export async function GET(request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
@@ -39,10 +52,8 @@ export async function GET(request) {
     const hubUrl = process.env.NEXTAS_ID_SUPABASE_URL;
     const clientId = process.env.NEXTAS_ID_CLIENT_ID;
     const clientSecret = process.env.NEXTAS_ID_CLIENT_SECRET;
-    const redirectUri =
-      process.env.NEXTAS_ID_REDIRECT_URI || `${origin}/auth/callback`;
+    const redirectUri = process.env.NEXTAS_ID_REDIRECT_URI || `${origin}/auth/callback`;
 
-    // 認可コードをアクセストークンに交換（HTTP Basic Auth）
     const basicAuth = Buffer.from(`${clientId}:${clientSecret}`).toString(
       'base64'
     );
@@ -70,7 +81,6 @@ export async function GET(request) {
       return NextResponse.redirect(`${origin}/login?error=oauth_token_missing`);
     }
 
-    // ハブからユーザー情報（email / sub / name）を取得
     const userInfoRes = await fetch(`${hubUrl}/auth/v1/oauth/userinfo`, {
       headers: {
         Authorization: `Bearer ${tokenData.access_token}`,
@@ -88,14 +98,8 @@ export async function GET(request) {
     }
 
     const hubDisplayName = extractHubDisplayName(userInfo);
-    if (!hubDisplayName) {
-      console.warn(
-        '[auth/callback] Hub userinfo did not include display name. keys:',
-        Object.keys(userInfo || {})
-      );
-    }
+    const hubAvatarUrl = extractHubAvatarUrl(userInfo);
 
-    // TapIn 側の Supabase にユーザーを用意してワンタイムトークンを発行
     const admin = createAdmin(
       process.env.NEXT_PUBLIC_SUPABASE_URL,
       process.env.SUPABASE_SERVICE_ROLE_KEY,
@@ -111,9 +115,14 @@ export async function GET(request) {
           name: hubDisplayName,
         }
         : {}),
+      ...(hubAvatarUrl
+        ? {
+          avatar_url: hubAvatarUrl,
+          picture: hubAvatarUrl,
+        }
+        : {}),
     };
 
-    // 未登録ユーザーなら自動作成（すでに存在する場合はそのまま次へ進む）
     await admin.auth.admin.createUser({
       email: userInfo.email,
       email_confirm: true,
@@ -132,7 +141,6 @@ export async function GET(request) {
       return NextResponse.redirect(`${origin}/login?error=session_link_failed`);
     }
 
-    // TapIn 側の SSR クライアントでセッションを確立
     const supabase = await createServerClient();
     const { data: verifyData, error: verifyError } = await supabase.auth.verifyOtp({
       token_hash: hashedToken,
@@ -144,7 +152,6 @@ export async function GET(request) {
       return NextResponse.redirect(`${origin}/login?error=session_verify_failed`);
     }
 
-    // ログインのたびに Hub 側の名前・ID を TapIn 側へ最新同期
     const tapinUser = verifyData?.user || linkData?.user;
     if (tapinUser?.id) {
       const mergedMetadata = {
@@ -161,15 +168,21 @@ export async function GET(request) {
           metaUpdateError.message
         );
       }
-      if (hubDisplayName) {
+
+      const profileFields = {
+        ...(hubDisplayName ? { username: hubDisplayName } : {}),
+        ...(hubAvatarUrl ? { avatar_url: hubAvatarUrl } : {}),
+      };
+
+      if (Object.keys(profileFields).length > 0) {
         const { data: updatedRows, error: profileUpdateError } = await admin
           .from('users')
-          .update({ username: hubDisplayName })
+          .update(profileFields)
           .eq('id', tapinUser.id)
           .select('id');
         if (profileUpdateError) {
           console.error(
-            '[auth/callback] users.username update failed:',
+            '[auth/callback] users update failed:',
             profileUpdateError.message
           );
         } else if (!updatedRows || updatedRows.length === 0) {
@@ -177,11 +190,11 @@ export async function GET(request) {
             .from('users')
             .insert({
               id: tapinUser.id,
-              username: hubDisplayName,
+              ...profileFields,
             });
           if (profileInsertError) {
             console.error(
-              '[auth/callback] users.username insert failed:',
+              '[auth/callback] users insert failed:',
               profileInsertError.message
             );
           }
@@ -189,7 +202,6 @@ export async function GET(request) {
       }
     }
 
-    // 一時 Cookie を削除してログイン後画面へ遷移
     const response = NextResponse.redirect(`${origin}${next}`);
     response.cookies.delete('nextas_oauth_state');
     response.cookies.delete('nextas_oauth_verifier');
@@ -213,7 +225,6 @@ export async function GET(request) {
             data: { user },
           } = await supabase.auth.getUser();
 
-          //TODO: add in the header APP API KEY for security (once implmentation is done during MVP)
           const response = await fetch(
             `${process.env.NEXT_PUBLIC_SUPABASE_HUB_URL}/api/sales/invites/${invite}`
           );
