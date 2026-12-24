@@ -2,7 +2,6 @@ import { createServerClient as createSupabaseServerClient } from "@supabase/ssr"
 import { NextResponse } from "next/server";
 import { REMEMBER_COOKIE, REMEMBER_MAX_AGE } from "@/constants";
 
-// app/(app) 配下の実パスに合わせる（/posts → /post、不足していたパスを追加）
 const PROTECTED_PATHS = [
   "/dashboard",
   "/attendance",
@@ -17,8 +16,7 @@ const PROTECTED_PATHS = [
 export async function middleware(request) {
   const pathname = request.nextUrl.pathname;
 
-  // OAuth開始(/auth/nextas)やコールバック(/auth/callback)では
-  // 余計な getUser() 通信や Cookie 操作をせずそのまま通す
+  // /auth/nextas, /auth/callback, /auth/logout は認証チェックを挟まず通す
   if (pathname.startsWith("/auth/")) {
     return NextResponse.next({ request });
   }
@@ -67,7 +65,6 @@ export async function middleware(request) {
 
     const redirectResponse = NextResponse.redirect(loginUrl);
 
-    // ブラウザに残っている Supabase の認証クッキーを確実に削除
     request.cookies.getAll().forEach((cookie) => {
       if (cookie.name.startsWith("sb-") || cookie.name.includes("auth-token")) {
         redirectResponse.cookies.set(cookie.name, "", {
