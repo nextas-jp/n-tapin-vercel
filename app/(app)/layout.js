@@ -40,10 +40,12 @@ export default async function AppLayout({ children }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-start pt-[60px] pb-[90px] bg-background px-[20px]">
       <main className="w-full max-w-[430px]">
-        <UserProvider>
-          {children}
-          <BottomNav />
-        </UserProvider>
+        <WorkspaceProvider>
+          <UserProvider>
+            {children}
+            <BottomNav />
+          </UserProvider>
+        </WorkspaceProvider>
       </main>
     </div>
   );
